@@ -3,25 +3,120 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>قائمة المطعم</title>
+<title>مطعم البركة - اطلب الآن</title>
 <style>
+*{box-sizing:border-box}
 body{margin:0;font-family:Tahoma,sans-serif;background:#faf6f0}
 h1{background:#8a2c1d;color:#fff;text-align:center;padding:24px;margin:0}
 main{max-width:600px;margin:auto;padding:16px}
 h2{color:#8a2c1d}
-p{display:flex;justify-content:space-between;background:#fff;padding:14px;border-radius:12px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;padding:14px;border-radius:12px;margin:10px 0}
+.name{flex:1}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{width:36px;height:36px;border:0;border-radius:50%;background:#8a2c1d;color:#fff;font-size:20px}
+.qty span{min-width:20px;text-align:center}
+input,select,textarea{width:100%;padding:12px;margin:6px 0;border:1px solid #d9b98a;border-radius:10px;font:inherit;background:#fff}
+#total{font-size:20px;font-weight:bold}
+#send{width:100%;padding:16px;border:0;border-radius:12px;background:#1f7a3d;color:#fff;font:bold 18px Tahoma}
+#error{color:#b00020;font-weight:bold}
 </style>
 </head>
 <body>
 <h1>مطعم البركة</h1>
 <main>
-  <h2>الأطباق</h2>
-  <p><span>🍲 شوربة</span><b>200 دج</b></p>
-  <p><span>🥘 كسكس باللحم</span><b>900 دج</b></p>
+  <div id="menu"></div>
 
-  <h2>المشروبات</h2>
-  <p><span>🥤 مشروب غازي</span><b>100 دج</b></p>
-  <p><span>💧 ماء</span><b>50 دج</b></p>
+  <form id="form">
+    <h2>طلبك</h2>
+    <p id="total"></p>
+    <select id="type">
+      <option value="table">من الطاولة</option>
+      <option value="delivery">توصيل</option>
+    </select>
+    <input id="table" type="number" min="1" placeholder="رقم الطاولة">
+    <div id="delivery" hidden>
+      <input id="client" placeholder="الاسم">
+      <input id="phone" type="tel" placeholder="رقم الهاتف">
+      <input id="address" placeholder="العنوان">
+    </div>
+    <textarea id="note" placeholder="ملاحظات (اختياري)"></textarea>
+    <p id="error" role="alert"></p>
+    <button id="send">إرسال الطلب عبر واتساب</button>
+  </form>
 </main>
+<script>
+// ضع رقم واتساب المطعم هنا بالصيغة الدولية، بدون + وبدون الصفر الأول. مثال: 213551234567
+const WHATSAPP = "213776798739";
+
+// لتغيير الأطباق أو الأسعار عدّل هذه القائمة فقط
+const MENU = {
+  "الأطباق": [["🍲 شوربة", 200], ["🥘 كسكس باللحم", 900]],
+  "المشروبات": [["🥤 مشروب غازي", 100], ["💧 ماء", 50]]
+};
+
+const $ = id => document.getElementById(id);
+const cart = {};
+const prices = {};
+
+function update() {
+  const total = Object.entries(cart).reduce((s, [n, q]) => s + prices[n] * q, 0);
+  $("total").textContent = "المجموع: " + total + " دج";
+  return total;
+}
+
+for (const [category, items] of Object.entries(MENU)) {
+  const h = document.createElement("h2");
+  h.textContent = category;
+  $("menu").append(h);
+  for (const [name, price] of items) {
+    prices[name] = price;
+    const row = document.createElement("div");
+    row.className = "item";
+    row.innerHTML = `<span class="name">${name}</span><b>${price} دج</b>
+      <span class="qty"><button type="button" aria-label="أضف">+</button><span>0</span><button type="button" aria-label="احذف">−</button></span>`;
+    const [plus, minus] = row.querySelectorAll("button");
+    const count = row.querySelector(".qty span");
+    const change = d => {
+      cart[name] = Math.max(0, (cart[name] || 0) + d);
+      count.textContent = cart[name];
+      update();
+    };
+    plus.onclick = () => change(1);
+    minus.onclick = () => change(-1);
+    $("menu").append(row);
+  }
+}
+update();
+
+$("type").onchange = () => {
+  const delivery = $("type").value === "delivery";
+  $("delivery").hidden = !delivery;
+  $("table").hidden = delivery;
+};
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const fail = m => $("error").textContent = m;
+  const value = id => $(id).value.trim();
+  const lines = Object.entries(cart).filter(([, q]) => q > 0)
+    .map(([n, q]) => `• ${q} × ${n} = ${prices[n] * q} دج`);
+  const delivery = value("type") === "delivery";
+
+  if (!lines.length) return fail("اختر طبقاً واحداً على الأقل");
+  if (!delivery && !value("table")) return fail("أدخل رقم الطاولة");
+  if (delivery && !(value("client") && value("phone") && value("address")))
+    return fail("أدخل الاسم والهاتف والعنوان");
+  if (!WHATSAPP) return fail("رقم واتساب المطعم لم يُضبط بعد");
+  fail("");
+
+  const who = delivery
+    ? `توصيل\nالاسم: ${value("client")}\nالهاتف: ${value("phone")}\nالعنوان: ${value("address")}`
+    : `الطاولة رقم: ${value("table")}`;
+  let msg = `طلب جديد - مطعم البركة\n${who}\n\n${lines.join("\n")}\n\nالمجموع: ${update()} دج`;
+  if (value("note")) msg += `\nملاحظات: ${value("note")}`;
+
+  location.href = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
+};
+</script>
 </body>
 </html>
